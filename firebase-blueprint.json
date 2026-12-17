@@ -1,0 +1,576 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private student or administrator account record including verified email and campus details.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Firebase Auth UID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "full_name": {
+          "type": "string",
+          "description": "Student full display name",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Private account email address (PII)",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "college_name": {
+          "type": "string",
+          "description": "Campus or institution name",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "department": {
+          "type": "string",
+          "description": "Academic department",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "study_year": {
+          "type": "string",
+          "enum": ["1st Year", "2nd Year", "3rd Year", "4th Year", "Postgraduate", "Faculty"],
+          "description": "Current academic year or faculty designation"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["student", "admin"],
+          "description": "Role-based access tier"
+        },
+        "is_suspended": {
+          "type": "boolean",
+          "description": "Moderation suspension flag"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp"
+        }
+      },
+      "required": [
+        "id",
+        "full_name",
+        "email",
+        "college_name",
+        "department",
+        "study_year",
+        "role",
+        "is_suspended",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "PublicSellerProfile": {
+      "title": "PublicSellerProfile",
+      "description": "Public campus seller identity without PII (excludes email).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "full_name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "college_name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "department": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "study_year": {
+          "type": "string",
+          "enum": ["1st Year", "2nd Year", "3rd Year", "4th Year", "Postgraduate", "Faculty"]
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "full_name", "college_name", "department", "study_year", "updated_at"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted admin membership marker document.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "created_at"]
+    },
+    "Listing": {
+      "title": "Listing",
+      "description": "Marketplace product listing available to sell, exchange, rent, or donate.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "seller_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 2000
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Textbooks & Notes",
+            "Calculators & Electronics",
+            "Lab & Drawing Kits",
+            "Bicycles & Mobility",
+            "Hostel & Study Gear",
+            "Sports & Instruments"
+          ]
+        },
+        "price": {
+          "type": "number"
+        },
+        "original_price": {
+          "type": "number"
+        },
+        "condition": {
+          "type": "string",
+          "enum": ["New", "Like New", "Good", "Fair"]
+        },
+        "listing_type": {
+          "type": "string",
+          "enum": ["Sell", "Exchange", "Rent", "Donate"]
+        },
+        "exchange_preferences": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "image_urls": {
+          "type": "array",
+          "description": "Up to 5 product photo URLs or server upload paths"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "sold", "exchanged", "rented", "removed"]
+        },
+        "is_demo": {
+          "type": "boolean"
+        },
+        "seller": {
+          "$ref": "#/entities/PublicSellerProfile"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "seller_id",
+        "title",
+        "description",
+        "category",
+        "price",
+        "original_price",
+        "condition",
+        "listing_type",
+        "exchange_preferences",
+        "image_urls",
+        "status",
+        "is_demo",
+        "seller",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "Favourite": {
+      "title": "Favourite",
+      "description": "Bookmark reference linking a student to a saved listing.",
+      "type": "object",
+      "properties": {
+        "listing_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "user_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["listing_id", "user_id", "created_at"]
+    },
+    "ListingRequest": {
+      "title": "ListingRequest",
+      "description": "Purchase, rental, or barter proposal between a buyer (sender) and seller (receiver).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "listing_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sender_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "receiver_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "participants": {
+          "type": "array",
+          "description": "Fixed 2-element list [sender_id, receiver_id] for participant queries"
+        },
+        "request_type": {
+          "type": "string",
+          "enum": ["purchase", "exchange", "rental"]
+        },
+        "offered_listing_id": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "rejected", "completed"]
+        },
+        "listing_title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "listing_price": {
+          "type": "number"
+        },
+        "listing_image": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "listing_type": {
+          "type": "string",
+          "enum": ["Sell", "Exchange", "Rent", "Donate"]
+        },
+        "offered_listing_title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "offered_listing_image": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "sender_name": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "sender_department": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "sender_study_year": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "receiver_name": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "receiver_department": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "message_count": {
+          "type": "number"
+        },
+        "last_message": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "last_message_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "listing_id",
+        "sender_id",
+        "receiver_id",
+        "participants",
+        "request_type",
+        "offered_listing_id",
+        "message",
+        "status",
+        "listing_title",
+        "listing_price",
+        "listing_image",
+        "listing_type",
+        "offered_listing_title",
+        "offered_listing_image",
+        "sender_name",
+        "sender_department",
+        "sender_study_year",
+        "receiver_name",
+        "receiver_department",
+        "message_count",
+        "last_message",
+        "last_message_at",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Buyer-seller chat message inside an accepted deal request.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sender_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sender_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "request_id", "sender_id", "sender_name", "body", "created_at"]
+    },
+    "ListingReport": {
+      "title": "ListingReport",
+      "description": "Content moderation report submitted by a verified student.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reporter_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "listing_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "resolved", "dismissed"]
+        },
+        "listing_title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "listing_status": {
+          "type": "string",
+          "enum": ["active", "sold", "exchanged", "rented", "removed"]
+        },
+        "reporter_name": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "seller_name": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "reporter_id",
+        "listing_id",
+        "reason",
+        "description",
+        "status",
+        "listing_title",
+        "listing_status",
+        "reporter_name",
+        "seller_name",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "DemoSeedMeta": {
+      "title": "DemoSeedMeta",
+      "description": "One-time sentinel record preventing duplicate sample catalog seeding.",
+      "type": "object",
+      "properties": {
+        "seeded_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "item_count": {
+          "type": "number"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["seeded_by", "item_count", "created_at"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private student and admin account documents containing PII (email)."
+    },
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicSellerProfile" },
+      "description": "Public campus seller summary without email PII."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin role membership documents checked by isAdmin()."
+    },
+    "/users/{userId}/favourites/{listingId}": {
+      "schema": { "$ref": "#/entities/Favourite" },
+      "description": "Per-user saved listing bookmarks."
+    },
+    "/listings/{listingId}": {
+      "schema": { "$ref": "#/entities/Listing" },
+      "description": "Campus marketplace listings across categories and trade modes."
+    },
+    "/requests/{requestId}": {
+      "schema": { "$ref": "#/entities/ListingRequest" },
+      "description": "Buyer-seller purchase, rental, and barter proposals."
+    },
+    "/requests/{requestId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Immutable real-time chat thread unlocked after request acceptance."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ListingReport" },
+      "description": "Flagged listing moderation queue."
+    },
+    "/meta/{metaId}": {
+      "schema": { "$ref": "#/entities/DemoSeedMeta" },
+      "description": "Guarded database metadata flags such as one-time demo seed completion."
+    }
+  }
+}

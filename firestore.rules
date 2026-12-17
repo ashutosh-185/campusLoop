@@ -1,0 +1,647 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Helpers
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        (request.auth.token.email == 'ashutoshbaghel086@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isNotSuspended() {
+      return isVerifiedUser() && (
+        !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.is_suspended == false
+      );
+    }
+
+    function isValidStudyYear(year) {
+      return year in ['1st Year', '2nd Year', '3rd Year', '4th Year', 'Postgraduate', 'Faculty'];
+    }
+
+    function isValidCategory(cat) {
+      return cat in [
+        'Textbooks & Notes',
+        'Calculators & Electronics',
+        'Lab & Drawing Kits',
+        'Bicycles & Mobility',
+        'Hostel & Study Gear',
+        'Sports & Instruments'
+      ];
+    }
+
+    function isValidCondition(cond) {
+      return cond in ['New', 'Like New', 'Good', 'Fair'];
+    }
+
+    function isValidListingType(t) {
+      return t in ['Sell', 'Exchange', 'Rent', 'Donate'];
+    }
+
+    function isValidListingStatus(s) {
+      return s in ['active', 'sold', 'exchanged', 'rented', 'removed'];
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'id', 'full_name', 'email', 'college_name', 'department',
+          'study_year', 'role', 'is_suspended', 'created_at', 'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'full_name', 'email', 'college_name', 'department',
+          'study_year', 'role', 'is_suspended', 'created_at', 'updated_at'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == userId &&
+        data.full_name is string && data.full_name.size() >= 2 && data.full_name.size() <= 80 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.college_name is string && data.college_name.size() >= 2 && data.college_name.size() <= 140 &&
+        data.department is string && data.department.size() >= 2 && data.department.size() <= 100 &&
+        isValidStudyYear(data.study_year) &&
+        data.role in ['student', 'admin'] &&
+        data.is_suspended is bool &&
+        data.created_at is timestamp &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidPublicSellerProfile(data, userId) {
+      return data.keys().hasAll([
+          'id', 'full_name', 'college_name', 'department', 'study_year', 'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'full_name', 'college_name', 'department', 'study_year', 'updated_at'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == userId &&
+        data.full_name is string && data.full_name.size() >= 2 && data.full_name.size() <= 80 &&
+        data.college_name is string && data.college_name.size() >= 2 && data.college_name.size() <= 140 &&
+        data.department is string && data.department.size() >= 2 && data.department.size() <= 100 &&
+        isValidStudyYear(data.study_year) &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidEmbeddedSeller(seller, expectedSellerId) {
+      return seller is map &&
+        seller.keys().hasAll(['id', 'full_name', 'college_name', 'department', 'study_year']) &&
+        seller.keys().hasOnly(['id', 'full_name', 'college_name', 'department', 'study_year']) &&
+        isValidId(seller.id) &&
+        seller.id == expectedSellerId &&
+        seller.full_name is string && seller.full_name.size() >= 2 && seller.full_name.size() <= 80 &&
+        seller.college_name is string && seller.college_name.size() >= 2 && seller.college_name.size() <= 140 &&
+        seller.department is string && seller.department.size() >= 2 && seller.department.size() <= 100 &&
+        isValidStudyYear(seller.study_year);
+    }
+
+    function isValidImageUrlElement(urls, idx) {
+      return urls.size() <= idx || (urls[idx] is string && urls[idx].size() >= 1 && urls[idx].size() <= 1000);
+    }
+
+    function isValidImageUrls(urls) {
+      return urls is list &&
+        urls.size() <= 5 &&
+        isValidImageUrlElement(urls, 0) &&
+        isValidImageUrlElement(urls, 1) &&
+        isValidImageUrlElement(urls, 2) &&
+        isValidImageUrlElement(urls, 3) &&
+        isValidImageUrlElement(urls, 4);
+    }
+
+    function isValidListing(data, listingId) {
+      return data.keys().hasAll([
+          'id', 'seller_id', 'title', 'description', 'category', 'price', 'original_price',
+          'condition', 'listing_type', 'exchange_preferences', 'image_urls',
+          'status', 'is_demo', 'seller', 'created_at', 'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'seller_id', 'title', 'description', 'category', 'price', 'original_price',
+          'condition', 'listing_type', 'exchange_preferences', 'image_urls',
+          'status', 'is_demo', 'seller', 'created_at', 'updated_at'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == listingId &&
+        isValidId(data.seller_id) &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+        data.description is string && data.description.size() >= 10 && data.description.size() <= 2000 &&
+        isValidCategory(data.category) &&
+        (data.price is int || data.price is float) &&
+        data.price >= 0 && data.price <= 500000 &&
+        (
+          data.listing_type == 'Donate'
+            ? data.price == 0
+            : (data.listing_type == 'Exchange' || data.price > 0)
+        ) &&
+        (
+          data.original_price == null ||
+          ((data.original_price is int || data.original_price is float) && data.original_price >= 0 && data.original_price <= 1000000)
+        ) &&
+        isValidCondition(data.condition) &&
+        isValidListingType(data.listing_type) &&
+        data.exchange_preferences is string && data.exchange_preferences.size() <= 300 &&
+        isValidImageUrls(data.image_urls) &&
+        isValidListingStatus(data.status) &&
+        data.is_demo is bool &&
+        isValidEmbeddedSeller(data.seller, data.seller_id) &&
+        data.created_at is timestamp &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidFavourite(data, userId, listingId) {
+      return data.keys().hasAll(['listing_id', 'user_id', 'created_at']) &&
+        data.keys().hasOnly(['listing_id', 'user_id', 'created_at']) &&
+        isValidId(data.listing_id) &&
+        data.listing_id == listingId &&
+        isValidId(data.user_id) &&
+        data.user_id == userId &&
+        data.created_at is timestamp;
+    }
+
+    function isValidParticipants(participants, senderId, receiverId) {
+      return participants is list &&
+        participants.size() == 2 &&
+        participants[0] == senderId &&
+        participants[1] == receiverId;
+    }
+
+    function isValidListingRequest(data, requestId) {
+      return data.keys().hasAll([
+          'id', 'listing_id', 'sender_id', 'receiver_id', 'participants', 'request_type',
+          'offered_listing_id', 'message', 'status', 'listing_title', 'listing_price',
+          'listing_image', 'listing_type', 'offered_listing_title', 'offered_listing_image',
+          'sender_name', 'sender_department', 'sender_study_year',
+          'receiver_name', 'receiver_department',
+          'message_count', 'last_message', 'last_message_at',
+          'created_at', 'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'listing_id', 'sender_id', 'receiver_id', 'participants', 'request_type',
+          'offered_listing_id', 'message', 'status', 'listing_title', 'listing_price',
+          'listing_image', 'listing_type', 'offered_listing_title', 'offered_listing_image',
+          'sender_name', 'sender_department', 'sender_study_year',
+          'receiver_name', 'receiver_department',
+          'message_count', 'last_message', 'last_message_at',
+          'created_at', 'updated_at'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == requestId &&
+        isValidId(data.listing_id) &&
+        isValidId(data.sender_id) &&
+        isValidId(data.receiver_id) &&
+        data.sender_id != data.receiver_id &&
+        isValidParticipants(data.participants, data.sender_id, data.receiver_id) &&
+        data.request_type in ['purchase', 'exchange', 'rental'] &&
+        (data.offered_listing_id == null || isValidId(data.offered_listing_id)) &&
+        data.message is string && data.message.size() <= 500 &&
+        data.status in ['pending', 'accepted', 'rejected', 'completed'] &&
+        data.listing_title is string && data.listing_title.size() >= 1 && data.listing_title.size() <= 120 &&
+        (data.listing_price is int || data.listing_price is float) && data.listing_price >= 0 &&
+        data.listing_image is string && data.listing_image.size() <= 1000 &&
+        isValidListingType(data.listing_type) &&
+        (data.offered_listing_title == null || (data.offered_listing_title is string && data.offered_listing_title.size() <= 120)) &&
+        (data.offered_listing_image == null || (data.offered_listing_image is string && data.offered_listing_image.size() <= 1000)) &&
+        data.sender_name is string && data.sender_name.size() >= 1 && data.sender_name.size() <= 80 &&
+        data.sender_department is string && data.sender_department.size() <= 100 &&
+        data.sender_study_year is string && data.sender_study_year.size() <= 40 &&
+        data.receiver_name is string && data.receiver_name.size() >= 1 && data.receiver_name.size() <= 80 &&
+        data.receiver_department is string && data.receiver_department.size() <= 100 &&
+        (data.message_count is int && data.message_count >= 0) &&
+        (data.last_message == null || (data.last_message is string && data.last_message.size() <= 1000)) &&
+        (data.last_message_at == null || data.last_message_at is timestamp) &&
+        data.created_at is timestamp &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidChatMessage(data, requestId, messageId) {
+      return data.keys().hasAll(['id', 'request_id', 'sender_id', 'sender_name', 'body', 'created_at']) &&
+        data.keys().hasOnly(['id', 'request_id', 'sender_id', 'sender_name', 'body', 'created_at']) &&
+        isValidId(data.id) &&
+        data.id == messageId &&
+        isValidId(data.request_id) &&
+        data.request_id == requestId &&
+        isValidId(data.sender_id) &&
+        data.sender_id == request.auth.uid &&
+        data.sender_name is string && data.sender_name.size() >= 1 && data.sender_name.size() <= 80 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 1000 &&
+        data.created_at is timestamp;
+    }
+
+    function isValidListingReport(data, reportId) {
+      return data.keys().hasAll([
+          'id', 'reporter_id', 'listing_id', 'reason', 'description', 'status',
+          'listing_title', 'listing_status', 'reporter_name', 'seller_name',
+          'created_at', 'updated_at'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'reporter_id', 'listing_id', 'reason', 'description', 'status',
+          'listing_title', 'listing_status', 'reporter_name', 'seller_name',
+          'created_at', 'updated_at'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == reportId &&
+        isValidId(data.reporter_id) &&
+        isValidId(data.listing_id) &&
+        data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 120 &&
+        data.description is string && data.description.size() <= 1000 &&
+        data.status in ['open', 'resolved', 'dismissed'] &&
+        data.listing_title is string && data.listing_title.size() >= 1 && data.listing_title.size() <= 120 &&
+        isValidListingStatus(data.listing_status) &&
+        data.reporter_name is string && data.reporter_name.size() >= 1 && data.reporter_name.size() <= 80 &&
+        data.seller_name is string && data.seller_name.size() >= 1 && data.seller_name.size() <= 80 &&
+        data.created_at is timestamp &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidDemoSeedMeta(data) {
+      return data.keys().hasAll(['seeded_by', 'item_count', 'created_at']) &&
+        data.keys().hasOnly(['seeded_by', 'item_count', 'created_at']) &&
+        isValidId(data.seeded_by) &&
+        data.seeded_by == request.auth.uid &&
+        data.item_count is int && data.item_count >= 1 && data.item_count <= 10 &&
+        data.created_at is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // Startup connection check document (single doc get only, no list/write)
+    match /test/connection {
+      allow get: if isSignedIn() || request.auth == null;
+      allow list, write: if false;
+    }
+
+    // Admins registry
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isVerifiedUser() &&
+        incoming().keys().hasAll(['uid', 'email', 'created_at']) &&
+        incoming().keys().hasOnly(['uid', 'email', 'created_at']) &&
+        incoming().uid == userId &&
+        incoming().email is string && incoming().email.size() <= 160 &&
+        incoming().created_at == request.time &&
+        (
+          (isOwner(userId) && request.auth.token.email == 'ashutoshbaghel086@gmail.com' && incoming().email == request.auth.token.email) ||
+          isAdmin()
+        );
+      allow update, delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Private User Profiles (PII isolated strictly to owner or admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        isOwner(userId) &&
+        incoming().email == request.auth.token.email &&
+        incoming().is_suspended == false &&
+        (
+          incoming().role == 'student' ||
+          (incoming().role == 'admin' && request.auth.token.email == 'ashutoshbaghel086@gmail.com')
+        ) &&
+        incoming().created_at == request.time &&
+        incoming().updated_at == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().id == existing().id &&
+        incoming().email == existing().email &&
+        incoming().created_at == existing().created_at &&
+        incoming().updated_at == request.time &&
+        (
+          (
+            isOwner(userId) &&
+            existing().is_suspended == false &&
+            incoming().role == existing().role &&
+            incoming().is_suspended == existing().is_suspended &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'full_name', 'college_name', 'department', 'study_year', 'updated_at'
+            ])
+          ) ||
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['is_suspended', 'updated_at'])
+          )
+        );
+
+      allow delete: if false;
+
+      // User Favourites Subcollection (bounded per user)
+      match /favourites/{listingId} {
+        allow get: if isValidId(userId) && isValidId(listingId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isVerifiedUser() &&
+          isValidId(userId) &&
+          isValidId(listingId) &&
+          isOwner(userId) &&
+          isNotSuspended() &&
+          isValidFavourite(incoming(), userId, listingId) &&
+          incoming().created_at == request.time &&
+          exists(/databases/$(database)/documents/listings/$(listingId));
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(listingId) && isOwner(userId);
+      }
+    }
+
+    // Public Seller Profiles (Non-PII directory; point-read only)
+    match /publicProfiles/{userId} {
+      allow get: if isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidPublicSellerProfile(incoming(), userId) &&
+        incoming().updated_at == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isNotSuspended() &&
+        isValidPublicSellerProfile(incoming(), userId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'full_name', 'college_name', 'department', 'study_year', 'updated_at'
+        ]) &&
+        incoming().updated_at == request.time;
+      allow delete: if false;
+    }
+
+    // Campus Marketplace Listings
+    match /listings/{listingId} {
+      allow get: if isValidId(listingId) && (
+        existing().status != 'removed' ||
+        (isSignedIn() && (existing().seller_id == request.auth.uid || isAdmin()))
+      );
+
+      allow list: if existing().status != 'removed' ||
+        (isSignedIn() && (existing().seller_id == request.auth.uid || isAdmin()));
+
+      allow create: if isVerifiedUser() &&
+        isValidId(listingId) &&
+        isValidListing(incoming(), listingId) &&
+        incoming().seller_id == request.auth.uid &&
+        incoming().status == 'active' &&
+        incoming().created_at == request.time &&
+        incoming().updated_at == request.time &&
+        isNotSuspended();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(listingId) &&
+        isValidListing(incoming(), listingId) &&
+        incoming().id == existing().id &&
+        incoming().seller_id == existing().seller_id &&
+        incoming().is_demo == existing().is_demo &&
+        incoming().created_at == existing().created_at &&
+        incoming().updated_at == request.time &&
+        (
+          (
+            isNotSuspended() &&
+            existing().seller_id == request.auth.uid &&
+            existing().status != 'removed' &&
+            incoming().status in ['active', 'sold', 'exchanged', 'rented'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'category', 'price', 'original_price',
+              'condition', 'listing_type', 'exchange_preferences', 'image_urls',
+              'status', 'seller', 'updated_at'
+            ])
+          ) ||
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'category', 'price', 'original_price',
+              'condition', 'listing_type', 'exchange_preferences', 'image_urls',
+              'status', 'seller', 'updated_at'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(listingId) &&
+        (
+          (existing().seller_id == request.auth.uid && isNotSuspended()) ||
+          isAdmin()
+        );
+    }
+
+    // Purchase / Rental / Exchange Requests
+    match /requests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (
+        existing().sender_id == request.auth.uid ||
+        existing().receiver_id == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow list: if isSignedIn() && (
+        request.auth.uid in existing().participants ||
+        existing().sender_id == request.auth.uid ||
+        existing().receiver_id == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(requestId) &&
+        isValidListingRequest(incoming(), requestId) &&
+        incoming().sender_id == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().message_count == 0 &&
+        incoming().last_message == null &&
+        incoming().last_message_at == null &&
+        incoming().created_at == request.time &&
+        incoming().updated_at == request.time &&
+        isNotSuspended() &&
+        exists(/databases/$(database)/documents/listings/$(incoming().listing_id)) &&
+        get(/databases/$(database)/documents/listings/$(incoming().listing_id)).data.seller_id == incoming().receiver_id &&
+        get(/databases/$(database)/documents/listings/$(incoming().listing_id)).data.status == 'active' &&
+        (
+          incoming().request_type != 'exchange' ||
+          (
+            incoming().offered_listing_id is string &&
+            exists(/databases/$(database)/documents/listings/$(incoming().offered_listing_id)) &&
+            get(/databases/$(database)/documents/listings/$(incoming().offered_listing_id)).data.seller_id == request.auth.uid
+          )
+        );
+
+      allow update: if isVerifiedUser() &&
+        isValidId(requestId) &&
+        isValidListingRequest(incoming(), requestId) &&
+        incoming().id == existing().id &&
+        incoming().listing_id == existing().listing_id &&
+        incoming().sender_id == existing().sender_id &&
+        incoming().receiver_id == existing().receiver_id &&
+        incoming().participants == existing().participants &&
+        incoming().request_type == existing().request_type &&
+        incoming().offered_listing_id == existing().offered_listing_id &&
+        incoming().created_at == existing().created_at &&
+        incoming().updated_at == request.time &&
+        (
+          isAdmin() ||
+          (
+            isNotSuspended() &&
+            !(existing().status in ['completed', 'rejected']) &&
+            (
+              // Action: Seller accepts or declines pending request
+              (
+                existing().status == 'pending' &&
+                existing().receiver_id == request.auth.uid &&
+                incoming().status in ['accepted', 'rejected'] &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updated_at'])
+              ) ||
+              // Action: Either participant marks accepted deal completed
+              (
+                existing().status == 'accepted' &&
+                (existing().sender_id == request.auth.uid || existing().receiver_id == request.auth.uid) &&
+                incoming().status == 'completed' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updated_at'])
+              ) ||
+              // Action: Atomic chat metadata update when sending message
+              (
+                existing().status == 'accepted' &&
+                (existing().sender_id == request.auth.uid || existing().receiver_id == request.auth.uid) &&
+                incoming().status == existing().status &&
+                incoming().message_count == existing().message_count + 1 &&
+                incoming().last_message is string &&
+                incoming().last_message.size() >= 1 &&
+                incoming().last_message.size() <= 1000 &&
+                incoming().last_message_at == request.time &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'message_count', 'last_message', 'last_message_at', 'updated_at'
+                ])
+              )
+            )
+          )
+        );
+
+      allow delete: if false;
+
+      // Master Gate: Real-Time Buyer-Seller Chat Subcollection
+      match /messages/{messageId} {
+        allow get: if isValidId(requestId) &&
+          isValidId(messageId) &&
+          isSignedIn() &&
+          (
+            isAdmin() ||
+            (
+              (
+                get(/databases/$(database)/documents/requests/$(requestId)).data.sender_id == request.auth.uid ||
+                get(/databases/$(database)/documents/requests/$(requestId)).data.receiver_id == request.auth.uid
+              ) &&
+              get(/databases/$(database)/documents/requests/$(requestId)).data.status in ['accepted', 'completed']
+            )
+          );
+
+        allow list: if isValidId(requestId) &&
+          isSignedIn() &&
+          (
+            isAdmin() ||
+            (
+              (
+                get(/databases/$(database)/documents/requests/$(requestId)).data.sender_id == request.auth.uid ||
+                get(/databases/$(database)/documents/requests/$(requestId)).data.receiver_id == request.auth.uid
+              ) &&
+              get(/databases/$(database)/documents/requests/$(requestId)).data.status in ['accepted', 'completed']
+            )
+          );
+
+        allow create: if isVerifiedUser() &&
+          isValidId(requestId) &&
+          isValidId(messageId) &&
+          isValidChatMessage(incoming(), requestId, messageId) &&
+          incoming().created_at == request.time &&
+          isNotSuspended() &&
+          exists(/databases/$(database)/documents/requests/$(requestId)) &&
+          get(/databases/$(database)/documents/requests/$(requestId)).data.status == 'accepted' &&
+          (
+            get(/databases/$(database)/documents/requests/$(requestId)).data.sender_id == request.auth.uid ||
+            get(/databases/$(database)/documents/requests/$(requestId)).data.receiver_id == request.auth.uid
+          );
+
+        allow update, delete: if false;
+      }
+    }
+
+    // Content Moderation Reports
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (
+        existing().reporter_id == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().reporter_id == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(reportId) &&
+        isValidListingReport(incoming(), reportId) &&
+        incoming().reporter_id == request.auth.uid &&
+        incoming().status == 'open' &&
+        incoming().created_at == request.time &&
+        incoming().updated_at == request.time &&
+        isNotSuspended() &&
+        exists(/databases/$(database)/documents/listings/$(incoming().listing_id));
+
+      allow update: if isAdmin() &&
+        isValidId(reportId) &&
+        isValidListingReport(incoming(), reportId) &&
+        incoming().id == existing().id &&
+        incoming().reporter_id == existing().reporter_id &&
+        incoming().listing_id == existing().listing_id &&
+        incoming().created_at == existing().created_at &&
+        incoming().updated_at == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'listing_status', 'updated_at'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // Guarded One-Time Demo Seed Marker
+    match /meta/{metaId} {
+      allow get: if isValidId(metaId) && isSignedIn();
+      allow list: if false;
+      allow create: if isVerifiedUser() &&
+        metaId == 'demo_seed' &&
+        !exists(/databases/$(database)/documents/meta/demo_seed) &&
+        isValidDemoSeedMeta(incoming()) &&
+        incoming().created_at == request.time &&
+        isNotSuspended();
+      allow update, delete: if false;
+    }
+  }
+}
